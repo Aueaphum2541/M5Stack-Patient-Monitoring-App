@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>M5Stack Patient Monitoring App</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+
+    <style>
+        :root {
+            --medical-white: #ffffff;
+            --medical-bg: #e8edf3;
+            --medical-blue: #08427b;
+            --medical-blue-2: #0f6aa5;
+            --medical-light-blue: #dce7f3;
+            --medical-red: #d32f2f;
+            --medical-green: #2e7d32;
+            --medical-amber: #b26a00;
+            --medical-text: #1a2027;
+            --medical-muted: #607080;
+            --medical-border: #b0bec5;
+            --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+            background-color: var(--medical-bg);
+            color: var(--medical-text);
+            margin: 0;
+            padding: 16px;
+        }
+
+        button,
+        input,
+        select {
+            font: inherit;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1900px;
+            margin: 0 auto;
+        }
+
+        .header {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 16px;
+            align-items: center;
+            background: var(--medical-white);
+            padding: 18px 22px;
+            border-radius: 8px;
+            box-shadow: var(--shadow-soft);
+            margin-bottom: 14px;
+            border-left: 8px solid var(--medical-blue);
+        }
+
+        .header h1 {
+            font-size: clamp(1.35rem, 2vw, 2.2rem);
+            color: var(--medical-blue);
+            margin: 0;
+            font-weight: 800;
+            letter-spacing: 0;
+        }
+
+        .sys-time {
+            font-size: clamp(1rem, 1.3vw, 1.35rem);
+            font-weight: 800;
+            color: #455a64;
+            background: var(--medical-light-blue);
+            padding: 9px 14px;
+            border-radius: 8px;
+            white-space: nowrap;
+        }
+
+        .device-bar {
+            display: grid;
+            grid-template-columns: minmax(320px, 1.1fr) minmax(210px, 0.9fr) minmax(320px, 1.1fr) minmax(210px, 0.9fr);
+            gap: 12px;
+            align-items: stretch;
+            margin-bottom: 14px;
+        }
+
+        .control-panel,
+        .status-pill {
+            background: var(--medical-white);
+            border: 1px solid var(--medical-border);
+            border-radius: 8px;
+            box-shadow: var(--shadow-soft);
+        }
+
+        .control-panel {
+            display: grid;
+            grid-template-columns: auto minmax(110px, 1fr) 86px 44px;
+            gap: 8px;
+            align-items: center;
+            padding: 12px;
+            min-width: 0;
+        }
+
+        .control-panel label {
+            color: var(--medical-blue);
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        .control-panel select,
+        .control-panel input {
+            width: 100%;
+            min-width: 0;
+            border: 1px solid var(--medical-border);
+            border-radius: 7px;
+            background: #f8fbff;
+            color: var(--medical-text);
+            padding: 9px 10px;
+            font-weight: 700;
+        }
+
+        .control-panel button,
+        .btn-download {
+            border: 0;
+            border-radius: 7px;
+            background: var(--medical-blue);
+            color: #fff;
+            cursor: pointer;
+            transition: transform 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+        }
+
+        .control-panel button {
+            height: 42px;
+            display: inline-grid;
+            place-items: center;
+            font-size: 1.05rem;
+        }
+
+        .control-panel button:hover,
+        .btn-download:hover {
+            background: #052c54;
+            transform: translateY(-1px);
+        }
+
+        .control-panel button:disabled {
+            cursor: wait;
+            opacity: 0.65;
+            transform: none;
+        }
+
+        .status-pill {
+            display: grid;
+            align-content: center;
+            gap: 2px;
+            padding: 10px 12px;
+            min-width: 0;
+            border-left: 6px solid var(--medical-amber);
+        }
+
+        .status-pill.online {
+            border-left-color: var(--medical-green);
+        }
+
+        .status-pill.offline {
+            border-left-color: var(--medical-red);
+        }
+
+        .status-pill strong,
+        .status-pill span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .status-pill strong {
+            color: var(--medical-blue);
+            font-size: 0.95rem;
+        }
+
+        .status-pill span {
+            color: var(--medical-muted);
+            font-size: 0.88rem;
+        }
+
+        .alert-banner {
+            display: none;
+            background-color: var(--medical-red);
+            color: white;
+            font-size: clamp(1.4rem, 3vw, 2.6rem);
+            font-weight: 900;
+            text-align: center;
+            padding: 18px;
+            border-radius: 8px;
+            margin-bottom: 14px;
+            box-shadow: 0 10px 30px rgba(211, 47, 47, 0.35);
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.01); opacity: 0.88; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .camera-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+
+        .camera-box,
+        .card {
+            background-color: var(--medical-white);
+            border: 1px solid var(--medical-border);
+            border-radius: 8px;
+            box-shadow: var(--shadow-soft);
+        }
+
+        .camera-box {
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .camera-box h2 {
+            font-size: clamp(1rem, 1.5vw, 1.45rem);
+            margin: 0 0 12px 0;
+            color: var(--medical-blue);
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            align-items: center;
+            border-bottom: 2px solid var(--medical-light-blue);
+            padding-bottom: 10px;
+        }
+
+        .camera-title {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .badge {
+            font-size: 0.86rem;
+            padding: 7px 11px;
+            border-radius: 999px;
+            color: white;
+            font-weight: 800;
+            white-space: nowrap;
+            background-color: #59636f;
+        }
+
+        .badge-active {
+            background-color: var(--medical-green);
+        }
+
+        .badge-danger {
+            background-color: var(--medical-red);
+        }
+
+        .camera-box img {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            object-fit: contain;
+            border-radius: 8px;
+            background-color: #000;
+            border: 2px solid #263238;
+        }
+
+        .data-panel {
+            display: grid;
+            grid-template-columns: minmax(280px, 0.9fr) minmax(360px, 1.45fr) minmax(260px, 0.8fr);
+            gap: 14px;
+        }
+
+        .card {
+            padding: 18px;
+            min-width: 0;
+        }
+
+        .card-title {
+            font-size: clamp(1.05rem, 1.5vw, 1.45rem);
+            margin-top: 0;
+            color: var(--medical-blue);
+            border-bottom: 2px solid var(--medical-light-blue);
+            padding-bottom: 11px;
+            margin-bottom: 16px;
+        }
+
+        .temp-display {
+            font-size: clamp(3rem, 5.3vw, 5.8rem);
+            font-weight: 900;
+            color: var(--medical-blue);
+            text-align: center;
+            margin: 10px 0 24px 0;
+        }
+
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: clamp(1rem, 1.25vw, 1.35rem);
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px dashed var(--medical-border);
+            color: #455a64;
+        }
+
+        .metric-row strong {
+            color: var(--medical-text);
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 360px;
+            width: 100%;
+        }
+
+        .log-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 1rem;
+            text-align: center;
+        }
+
+        .log-table th,
+        .log-table td {
+            padding: 10px 8px;
+            border-bottom: 1px solid var(--medical-border);
+        }
+
+        .log-table th {
+            background-color: var(--medical-light-blue);
+            color: var(--medical-blue);
+        }
+
+        .btn-download {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            text-align: center;
+            text-decoration: none;
+            font-size: 1rem;
+            font-weight: 800;
+            margin-top: 16px;
+        }
+
+        @media (max-width: 1220px) {
+            .device-bar,
+            .camera-grid,
+            .data-panel {
+                grid-template-columns: 1fr;
+            }
+
+            .status-pill strong,
+            .status-pill span {
+                white-space: normal;
+            }
+        }
+
+        @media (max-width: 640px) {
+            body {
+                padding: 10px;
+            }
+
+            .header {
+                grid-template-columns: 1fr;
+            }
+
+            .control-panel {
+                grid-template-columns: 1fr 1fr 76px 44px;
+            }
+
+            .control-panel label {
+                grid-column: 1 / -1;
+            }
+
+            .camera-box h2 {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .camera-title {
+                white-space: normal;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fas fa-hospital-user"></i> M5Stack Patient Monitoring App</h1>
+            <div class="sys-time" id="clock">00:00:00</div>
+        </div>
+
+        <div class="device-bar">
+            <div class="control-panel">
+                <label for="comSelect">COM Port</label>
+                <select id="comSelect" aria-label="COM Port"></select>
+                <input id="comNumber" type="number" min="1" max="256" step="1" aria-label="COM number">
+                <button id="applyCom" type="button" title="Connect COM port"><i class="fas fa-plug"></i></button>
+            </div>
+
+            <div class="status-pill offline" id="serialStatus">
+                <strong>Serial Offline</strong>
+                <span>Waiting for port</span>
+            </div>
+
+            <div class="control-panel">
+                <label for="cameraSelect">Camera</label>
+                <select id="cameraSelect" aria-label="Camera index"></select>
+                <input id="cameraNumber" type="number" min="0" max="20" step="1" aria-label="Camera number">
+                <button id="applyCamera" type="button" title="Open camera"><i class="fas fa-video"></i></button>
+            </div>
+
+            <div class="status-pill offline" id="cameraStatus">
+                <strong>Camera Offline</strong>
+                <span>Waiting for camera</span>
+            </div>
+        </div>
+
+        <div id="alertBanner" class="alert-banner">
+            <i class="fas fa-exclamation-triangle"></i> CRITICAL FEVER DETECTED
+        </div>
+
+        <div class="camera-grid">
+            <div class="camera-box">
+                <h2>
+                    <span class="camera-title"><i class="fas fa-video"></i> RGB AI Vision Tracking</span>
+                    <span id="motionBadge" class="badge badge-active">Scanning</span>
+                </h2>
+                <img id="rgbStream" src="/video_feed_rgb" alt="RGB stream live">
+            </div>
+
+            <div class="camera-box">
+                <h2>
+                    <span class="camera-title"><i class="fas fa-temperature-high"></i> Thermal Heatmap Engine</span>
+                    <span id="thermalBadge" class="badge">Serial Sync</span>
+                </h2>
+                <img id="thermalStream" src="/video_feed_thermal" alt="Thermal stream live">
+            </div>
+        </div>
+
+        <div class="data-panel">
+            <div class="card">
+                <h3 class="card-title"><i class="fas fa-heartbeat"></i> Patient Vitals</h3>
+                <div class="temp-display" id="maxTempDisplay">-- &deg;C</div>
+
+                <div class="metric-row">
+                    <span>Target Focus</span>
+                    <strong id="centerTemp">-- &deg;C</strong>
+                </div>
+                <div class="metric-row">
+                    <span>Min</span>
+                    <strong id="minTemp">-- &deg;C</strong>
+                </div>
+                <div class="metric-row">
+                    <span>Average</span>
+                    <strong id="avgTemp">-- &deg;C</strong>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3 class="card-title"><i class="fas fa-chart-area"></i> Continuous Temperature Tracking</h3>
+                <div class="chart-container">
+                    <canvas id="tempChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3 class="card-title"><i class="fas fa-clipboard-list"></i> Critical Logs</h3>
+                <table class="log-table" id="logTable">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Max &deg;C</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logBody"></tbody>
+                </table>
+                <a href="/api/download_csv" class="btn-download" target="_blank">
+                    <i class="fas fa-file-csv"></i> Download CSV Report
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <audio id="alarmSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" preload="auto"></audio>
+
+    <script>
+        const DEGREE_C = "\u00b0C";
+        let feverThreshold = 40.0;
+        let isAlarmPlaying = false;
+        let logCounter = 0;
+
+        const clockEl = document.getElementById("clock");
+        const comSelect = document.getElementById("comSelect");
+        const comNumber = document.getElementById("comNumber");
+        const cameraSelect = document.getElementById("cameraSelect");
+        const cameraNumber = document.getElementById("cameraNumber");
+        const applyCom = document.getElementById("applyCom");
+        const applyCamera = document.getElementById("applyCamera");
+        const serialStatus = document.getElementById("serialStatus");
+        const cameraStatus = document.getElementById("cameraStatus");
+        const rgbStream = document.getElementById("rgbStream");
+        const thermalStream = document.getElementById("thermalStream");
+        const alarmSound = document.getElementById("alarmSound");
+
+        setInterval(() => {
+            const now = new Date();
+            clockEl.innerText = now.toLocaleDateString("en-GB") + " " + now.toLocaleTimeString("en-GB", { hour12: false });
+        }, 1000);
+
+        const tempChart = new Chart(document.getElementById("tempChart").getContext("2d"), {
+            type: "line",
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: `Max Patient Temp (${DEGREE_C})`,
+                        borderColor: "#d32f2f",
+                        backgroundColor: "rgba(211, 47, 47, 0.15)",
+                        borderWidth: 4,
+                        data: [],
+                        fill: true,
+                        tension: 0.35
+                    },
+                    {
+                        label: `Center Focus Temp (${DEGREE_C})`,
+                        borderColor: "#08427b",
+                        data: [],
+                        borderWidth: 3,
+                        borderDash: [5, 5],
+                        tension: 0.35
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                plugins: {
+                    legend: { labels: { font: { size: 14, weight: "bold" } } }
+                },
+                scales: {
+                    x: { ticks: { font: { size: 12 } } },
+                    y: {
+                        ticks: { font: { size: 14, weight: "bold" } },
+                        min: 30,
+                        max: 45
+                    }
+                }
+            }
+        });
+
+        function setDeviceStatus(element, title, detail, connected) {
+            element.classList.toggle("online", connected);
+            element.classList.toggle("offline", !connected);
+            element.innerHTML = `<strong>${title}</strong><span>${detail || ""}</span>`;
+        }
+
+        function comNumberFromPort(port) {
+            const match = /^COM(\d+)$/i.exec(port || "");
+            return match ? match[1] : "";
+        }
+
+        function currentComPort() {
+            const typedNumber = comNumber.value.trim();
+            if (typedNumber) {
+                return `COM${typedNumber}`;
+            }
+            return comSelect.value || "COM9";
+        }
+
+        function reloadStreams() {
+            const token = Date.now();
+            rgbStream.src = `/video_feed_rgb?t=${token}`;
+            thermalStream.src = `/video_feed_thermal?t=${token}`;
+        }
+
+        async function loadSerialPorts() {
+            try {
+                const response = await fetch("/api/serial/ports");
+                const data = await response.json();
+                const options = new Map();
+
+                (data.ports || []).forEach((port) => {
+                    options.set(port.device, `${port.device} ${port.description ? "- " + port.description : ""}`);
+                });
+
+                for (let index = 1; index <= 20; index += 1) {
+                    const name = `COM${index}`;
+                    if (!options.has(name)) {
+                        options.set(name, name);
+                    }
+                }
+
+                comSelect.innerHTML = "";
+                options.forEach((label, value) => {
+                    const option = document.createElement("option");
+                    option.value = value;
+                    option.textContent = label;
+                    comSelect.appendChild(option);
+                });
+
+                const selected = data.selected || "COM9";
+                if (!options.has(selected)) {
+                    const option = document.createElement("option");
+                    option.value = selected;
+                    option.textContent = selected;
+                    comSelect.appendChild(option);
+                }
+                comSelect.value = selected;
+                comNumber.value = comNumberFromPort(selected);
+            } catch (error) {
+                setDeviceStatus(serialStatus, "Serial List Error", error.message, false);
+            }
+        }
+
+        async function loadCameras() {
+            try {
+                const response = await fetch("/api/cameras?max=5");
+                const data = await response.json();
+                cameraSelect.innerHTML = "";
+                (data.cameras || []).forEach((camera) => {
+                    const option = document.createElement("option");
+                    option.value = camera.index;
+                    option.textContent = camera.label;
+                    cameraSelect.appendChild(option);
+                });
+                cameraSelect.value = String(data.selected ?? 0);
+                cameraNumber.value = String(data.selected ?? 0);
+            } catch (error) {
+                setDeviceStatus(cameraStatus, "Camera List Error", error.message, false);
+            }
+        }
+
+        comSelect.addEventListener("change", () => {
+            comNumber.value = comNumberFromPort(comSelect.value);
+        });
+
+        cameraSelect.addEventListener("change", () => {
+            cameraNumber.value = cameraSelect.value;
+        });
+
+        applyCom.addEventListener("click", async () => {
+            applyCom.disabled = true;
+            try {
+                const response = await fetch("/api/serial/port", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ port: currentComPort() })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) {
+                    throw new Error(result.error || "Unable to change COM port");
+                }
+                setDeviceStatus(serialStatus, "Serial Switching", result.message, false);
+                await loadSerialPorts();
+            } catch (error) {
+                setDeviceStatus(serialStatus, "Serial Error", error.message, false);
+            } finally {
+                applyCom.disabled = false;
+            }
+        });
+
+        applyCamera.addEventListener("click", async () => {
+            applyCamera.disabled = true;
+            try {
+                const response = await fetch("/api/camera", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ index: cameraNumber.value || cameraSelect.value || 0 })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) {
+                    throw new Error(result.error || "Unable to open camera");
+                }
+                setDeviceStatus(cameraStatus, "Camera Switching", result.message, false);
+                cameraSelect.value = String(result.index);
+                cameraNumber.value = String(result.index);
+                reloadStreams();
+            } catch (error) {
+                setDeviceStatus(cameraStatus, "Camera Error", error.message, false);
+            } finally {
+                applyCamera.disabled = false;
+            }
+        });
+
+        function formatTemperature(value) {
+            return Number(value || 0).toFixed(1) + " " + DEGREE_C;
+        }
+
+        function updateVitals(data) {
+            const maxVal = Number(data.temperature.max || 0);
+            const maxTempDisplay = document.getElementById("maxTempDisplay");
+            maxTempDisplay.innerText = formatTemperature(maxVal);
+            document.getElementById("centerTemp").innerText = formatTemperature(data.temperature.center);
+            document.getElementById("minTemp").innerText = formatTemperature(data.temperature.min);
+            document.getElementById("avgTemp").innerText = formatTemperature(data.temperature.avg);
+
+            const alertBanner = document.getElementById("alertBanner");
+            if (maxVal >= feverThreshold) {
+                maxTempDisplay.style.color = "var(--medical-red)";
+                alertBanner.style.display = "block";
+                alertBanner.innerHTML = `<i class="fas fa-radiation-alt"></i> CRITICAL FEVER DETECTED: ${formatTemperature(maxVal)}`;
+                if (!isAlarmPlaying) {
+                    alarmSound.play().catch(() => {});
+                    isAlarmPlaying = true;
+                }
+            } else {
+                maxTempDisplay.style.color = "var(--medical-blue)";
+                alertBanner.style.display = "none";
+                alarmSound.pause();
+                alarmSound.currentTime = 0;
+                isAlarmPlaying = false;
+            }
+        }
+
+        function updateTracking(data) {
+            const motionBadge = document.getElementById("motionBadge");
+            if (data.alert.motion_detected) {
+                motionBadge.innerText = "Tracking";
+                motionBadge.className = "badge badge-danger";
+            } else {
+                motionBadge.innerText = "Scanning";
+                motionBadge.className = "badge badge-active";
+            }
+
+            const thermalBadge = document.getElementById("thermalBadge");
+            thermalBadge.className = data.serial.connected ? "badge badge-active" : "badge";
+            thermalBadge.innerText = data.serial.connected ? "Serial Sync" : "No Serial";
+        }
+
+        function updateChart(data) {
+            const maxVal = Number(data.temperature.max || 0);
+            const timeStr = data.timestamp;
+
+            if (tempChart.data.labels.length > 30) {
+                tempChart.data.labels.shift();
+                tempChart.data.datasets[0].data.shift();
+                tempChart.data.datasets[1].data.shift();
+            }
+
+            tempChart.data.labels.push(timeStr);
+            tempChart.data.datasets[0].data.push(maxVal);
+            tempChart.data.datasets[1].data.push(Number(data.temperature.center || 0));
+            tempChart.update();
+        }
+
+        function updateLog(data) {
+            logCounter += 1;
+            if (logCounter % 10 !== 0) {
+                return;
+            }
+
+            const maxVal = Number(data.temperature.max || 0);
+            const isFever = maxVal >= feverThreshold;
+            const tbody = document.getElementById("logBody");
+            const row = document.createElement("tr");
+            row.innerHTML = `
+                <td style="font-weight:bold;">${data.timestamp}</td>
+                <td style="color:${isFever ? "var(--medical-red)" : "var(--medical-text)"};font-weight:bold;">${maxVal.toFixed(1)}</td>
+                <td>${isFever
+                    ? '<span style="color:red;font-weight:bold;"><i class="fas fa-exclamation-circle"></i> FEVER</span>'
+                    : '<span style="color:green;"><i class="fas fa-check-circle"></i> CLEAR</span>'}
+                </td>
+            `;
+            tbody.prepend(row);
+            if (tbody.children.length > 6) {
+                tbody.removeChild(tbody.lastChild);
+            }
+        }
+
+        function updateDeviceStatuses(data) {
+            const serialTitle = data.serial.connected ? `Serial Online: ${data.serial.port}` : `Serial Offline: ${data.serial.port}`;
+            const serialDetail = data.serial.last_line || data.serial.message;
+            setDeviceStatus(serialStatus, serialTitle, serialDetail, data.serial.connected);
+
+            const cameraTitle = data.camera.connected ? `Camera Online: ${data.camera.index}` : `Camera Offline: ${data.camera.index}`;
+            const cameraDetail = data.camera.connected
+                ? `${data.camera.message} ${data.camera.backend ? "(" + data.camera.backend + ")" : ""} ${data.camera.width || ""}x${data.camera.height || ""}`
+                : data.camera.message;
+            setDeviceStatus(cameraStatus, cameraTitle, cameraDetail, data.camera.connected);
+        }
+
+        async function fetchSystemData() {
+            try {
+                const response = await fetch("/api/data");
+                const data = await response.json();
+                feverThreshold = Number(data.thresholds.high || 40.0);
+                updateVitals(data);
+                updateTracking(data);
+                updateChart(data);
+                updateLog(data);
+                updateDeviceStatuses(data);
+            } catch (error) {
+                setDeviceStatus(serialStatus, "Server Error", error.message, false);
+            }
+        }
+
+        loadSerialPorts();
+        loadCameras();
+        fetchSystemData();
+        setInterval(fetchSystemData, 500);
+        setInterval(loadSerialPorts, 10000);
+    </script>
+</body>
+</html>
